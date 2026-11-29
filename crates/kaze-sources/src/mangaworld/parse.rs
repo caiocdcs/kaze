@@ -35,8 +35,8 @@ pub fn chapter_key(url: &Url) -> Option<String> {
 pub fn search(html: &str, base: &Url) -> Vec<SeriesHit> {
     let doc = Html::parse_document(html);
     let mut hits: Vec<SeriesHit> = Vec::new();
-    for entry in doc.select(sel!(".entry")) {
-        let Some(link) = entry.select(sel!("a.manga-title")).next() else {
+    for entry in doc.select(sel!("article.archive-card")) {
+        let Some(link) = entry.select(sel!(".card-title a")).next() else {
             continue;
         };
         let Some(url) = link.value().attr("href").and_then(|h| base.join(h).ok()) else {
@@ -52,7 +52,7 @@ pub fn search(html: &str, base: &Url) -> Vec<SeriesHit> {
             key: key.into(),
             title,
             cover_url: entry
-                .select(sel!("a.thumb img"))
+                .select(sel!("a.card-cover img"))
                 .next()
                 .and_then(|img| img.value().attr("src"))
                 .and_then(|src| base.join(src).ok()),
@@ -62,14 +62,16 @@ pub fn search(html: &str, base: &Url) -> Vec<SeriesHit> {
     hits
 }
 
-/// The values after a "Label: " span in the info box.
+/// The value of a "Label:" entry in the facts list.
 fn field<'a>(doc: &'a Html, label: &str) -> Option<ElementRef<'a>> {
-    doc.select(sel!(".info .meta-data > div")).find(|div| {
-        div.select(sel!("span"))
-            .next()
-            .and_then(text)
-            .is_some_and(|l| l.trim_end_matches(':').trim() == label)
-    })
+    doc.select(sel!(".manga-facts > div"))
+        .find(|div| {
+            div.select(sel!("dt"))
+                .next()
+                .and_then(text)
+                .is_some_and(|l| l.trim_end_matches(':').trim() == label)
+        })
+        .and_then(|div| div.select(sel!("dd")).next())
 }
 
 fn links(div: Option<ElementRef<'_>>) -> Vec<String> {
@@ -80,11 +82,13 @@ fn links(div: Option<ElementRef<'_>>) -> Vec<String> {
 pub fn series(html: &str, key: &SeriesKey, url: &Url) -> Result<Series> {
     let doc = Html::parse_document(html);
     let title = doc
-        .select(sel!(".info h1.name"))
+        .select(sel!("h1.manga-title"))
         .next()
         .and_then(text)
         .ok_or_else(|| SourceError::parse("series page", "no title"))?;
-    let alt_titles = field(&doc, "Titoli alternativi")
+    let alt_titles = doc
+        .select(sel!("p.manga-alt"))
+        .next()
         .and_then(text)
         .and_then(|t| t.split_once(':').map(|(_, rest)| rest.to_owned()))
         .map(|rest| {
@@ -114,14 +118,14 @@ pub fn series(html: &str, key: &SeriesKey, url: &Url) -> Result<Series> {
         alt_titles,
         url: url.clone(),
         cover_url: doc
-            .select(sel!(".thumb img"))
+            .select(sel!(".manga-cover img"))
             .next()
             .and_then(|img| img.value().attr("src"))
             .and_then(|src| url.join(src).ok()),
-        description: doc.select(sel!("#noidungm")).next().and_then(text),
+        description: doc.select(sel!("p.manga-plot")).next().and_then(text),
         authors,
         artists: Vec::new(),
-        tags: links(field(&doc, "Generi")),
+        tags: doc.select(sel!(".hero-chips a")).filter_map(text).collect(),
         status,
         year: links(field(&doc, "Anno di uscita"))
             .first()
@@ -175,7 +179,7 @@ pub fn chapters(html: &str, base: &Url) -> Vec<ChapterInfo> {
             return;
         };
         let Some(number) = link
-            .select(sel!("span"))
+            .select(sel!(".ch-name"))
             .next()
             .and_then(text)
             .as_deref()
@@ -195,25 +199,25 @@ pub fn chapters(html: &str, base: &Url) -> Vec<ChapterInfo> {
             language: Some("it".into()),
             scanlator: None,
             published_at: link
-                .select(sel!(".chap-date"))
+                .select(sel!(".ch-date"))
                 .next()
                 .and_then(text)
                 .as_deref()
                 .and_then(italian_date),
         });
     };
-    for volume in doc.select(sel!(".volume-element")) {
+    for volume in doc.select(sel!(".volume")) {
         let number = volume
             .select(sel!(".volume-name"))
             .next()
             .and_then(text)
             .and_then(|t| t.split_whitespace().find_map(|w| w.parse().ok()));
-        for link in volume.select(sel!("a.chap")) {
+        for link in volume.select(sel!("a.ch")) {
             add(link, number);
         }
     }
     // Series without volumes list chapters directly.
-    for link in doc.select(sel!(".chapters-wrapper a.chap")) {
+    for link in doc.select(sel!(".single-chapters a.ch")) {
         add(link, None);
     }
     out
@@ -222,7 +226,7 @@ pub fn chapters(html: &str, base: &Url) -> Vec<ChapterInfo> {
 pub fn pages(html: &str, base: &Url) -> Result<Vec<Url>> {
     let doc = Html::parse_document(html);
     let pages: Vec<Url> = doc
-        .select(sel!("img.page-image"))
+        .select(sel!("img.reader-page"))
         .filter_map(|img| {
             let v = img.value();
             v.attr("data-src").or_else(|| v.attr("src"))
@@ -273,18 +277,18 @@ mod tests {
     fn keys_from_urls() {
         let u = |s: &str| Url::parse(s).unwrap();
         assert_eq!(
-            series_key(&u("https://www.mangaworld.mx/manga/1708/one-piece/")).as_deref(),
+            series_key(&u("https://www.mangaworld.me/manga/1708/one-piece/")).as_deref(),
             Some("1708/one-piece")
         );
         assert_eq!(
             chapter_key(&u(
-                "https://www.mangaworld.mx/manga/1708/one-piece/read/6ac7bc/1"
+                "https://www.mangaworld.me/manga/1708/one-piece/read/6ac7bc/1"
             ))
             .as_deref(),
             Some("1708/one-piece/6ac7bc")
         );
         assert_eq!(
-            series_key(&u("https://www.mangaworld.mx/archive?x=1")),
+            series_key(&u("https://www.mangaworld.me/archive?x=1")),
             None
         );
     }

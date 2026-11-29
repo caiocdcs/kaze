@@ -1,4 +1,4 @@
-//! [Mangaworld](https://www.mangaworld.mx): Italian scans, plain HTML.
+//! [Mangaworld](https://www.mangaworld.me): Italian scans, plain HTML.
 //! The reader's `?style=list` view lists every page image at once.
 
 mod parse;
@@ -15,7 +15,7 @@ use crate::{
     literal::url,
 };
 
-const BASE_URL: &str = "https://www.mangaworld.mx";
+const BASE_URL: &str = "https://www.mangaworld.me";
 
 pub struct Mangaworld {
     meta: SourceMeta,
@@ -153,7 +153,13 @@ mod tests {
             parse("https://www.mangaworld.so/manga/1708/one-piece/read/6ac7bc"),
             Some(UrlTarget::Chapter("1708/one-piece/6ac7bc".into()))
         );
-        assert_eq!(parse("https://www.mangaworld.mx/archive?keyword=x"), None);
+        assert_eq!(
+            parse("https://www.mangaworld.me/manga/1570/fullmetal-alchemist-prototype"),
+            Some(UrlTarget::Series(
+                "1570/fullmetal-alchemist-prototype".into()
+            ))
+        );
+        assert_eq!(parse("https://www.mangaworld.me/archive?keyword=x"), None);
         assert_eq!(parse("https://weebcentral.com/manga/1708/one-piece"), None);
     }
 
@@ -203,17 +209,29 @@ mod tests {
         let chapters = parse::chapters(include_str!("fixtures/series.html"), &base());
         assert_eq!(chapters.len(), 6);
         let newest = &chapters[0];
-        assert_eq!(newest.number.to_string(), "1195");
-        assert_eq!(newest.volume, Some(116));
+        assert_eq!(newest.number.to_string(), "1200");
+        assert_eq!(newest.volume, Some(117));
         assert_eq!(
             newest.key.as_str(),
-            "1708/one-piece/6ac7bcc30f2880415efbf0db"
+            "1708/one-piece/6b0877fc7c9b0e72e00a1482"
         );
         assert_eq!(
             newest.published_at.unwrap().to_rfc3339(),
-            "2026-10-08T00:00:00+00:00"
+            "2026-11-26T00:00:00+00:00"
         );
-        assert_eq!(chapters[3].volume, Some(115));
+        assert_eq!(chapters[3].volume, Some(116));
+    }
+
+    #[test]
+    fn chapters_without_volumes() {
+        let chapters = parse::chapters(include_str!("fixtures/oneshot.html"), &base());
+        assert_eq!(chapters.len(), 3);
+        assert!(chapters.iter().all(|c| c.volume.is_none()));
+        assert_eq!(chapters[0].number.to_string(), "3");
+        assert_eq!(
+            chapters[0].key.as_str(),
+            "1570/fullmetal-alchemist-prototype/5f9a2a014b0fa83e2dccc805"
+        );
     }
 
     #[tokio::test]

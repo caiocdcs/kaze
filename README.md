@@ -43,7 +43,7 @@ It's one Rust binary with the web UI built in and SQLite for storage. It needs n
 | [WeebCentral](https://weebcentral.com) | English | |
 | [MangaDex](https://mangadex.org) | English, Portuguese (Brazil) | Official API. Publisher-only chapters are skipped. |
 | [Asura Scans](https://asurascans.com) | English | Premium and early-access chapters are skipped until they're free. |
-| [Mangaworld](https://www.mangaworld.mx) | Italian | |
+| [Mangaworld](https://www.mangaworld.me) | Italian | |
 
 Each source is a cargo feature, on by default. Build with `--no-default-features --features weebcentral,...` to pick your own set.
 
