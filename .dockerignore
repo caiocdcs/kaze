@@ -1,9 +1,11 @@
-target
-result
-result-*
-data
-library
-.direnv
+# Only these reach the build, so secrets and local files never do.
+*
+!Cargo.toml
+!Cargo.lock
+!.sqlx
+!crates
+!web
 web/node_modules
 web/build
 web/.svelte-kit
+web/.env*

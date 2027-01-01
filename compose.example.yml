@@ -36,6 +36,11 @@ services:
       # KAZE_LOG_FORMAT=json for a log collector.
       KAZE_LOG: kaze=info
     user: "1000:1000"
+    # Nothing it does not need: it writes only to its folders and /tmp
+    read_only: true
+    tmpfs: /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
   # Optional: for sites behind Cloudflare challenges.
